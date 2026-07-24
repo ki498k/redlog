@@ -169,11 +169,6 @@ async def export_markdown(lang: str = "en") -> Response:
     )
 
 
-@app.get("/", include_in_schema=False)
-async def root() -> Dict[str, str]:
-    return {"status": "RedLog API", "health": "/api/health"}
-
-
 app.mount(
     "/",
     StaticFiles(directory="app/static", html=True),

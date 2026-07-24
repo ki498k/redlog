@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RedLog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --border: #262626;
+      --red: #dc2626;
+      --red-hover: #b91c1c;
+      --text: #f5f5f5;
+      --muted: #a3a3a3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", system-ui, sans-serif;
+    }
+    .mono, code, input, textarea, table {
+      font-family: "JetBrains Mono", monospace;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .field {
+      background: #0d0d0d;
+      border: 1px solid var(--border);
+      outline: none;
+    }
+    .field:focus {
+      border-color: #525252;
+      box-shadow: 0 0 0 1px #525252;
+    }
+    .btn {
+      min-height: 38px;
+      border: 1px solid var(--border);
+      background: #171717;
+      color: #d4d4d4;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .btn:hover, .btn:focus-visible {
+      border-color: #525252;
+      color: #fff;
+    }
+    .btn-primary {
+      background: var(--red);
+      border-color: var(--red);
+      color: #fff;
+    }
+    .btn-primary:hover, .btn-primary:focus-visible {
+      background: var(--red-hover);
+      border-color: var(--red-hover);
+    }
+    .tooltip-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .tooltip-icon {
+      width: 18px;
+      height: 18px;
+      margin-left: 6px;
+      border: 1px solid #404040;
+      border-radius: 999px;
+      color: #a3a3a3;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      line-height: 1;
+      cursor: help;
+    }
+    .tooltip-text {
+      position: absolute;
+      z-index: 30;
+      left: 50%;
+      bottom: calc(100% + 8px);
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 240px;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      background: #1f1f1f;
+      color: #e5e5e5;
+      font-size: 11px;
+      font-weight: 400;
+      line-height: 1.25;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .tooltip-wrap:hover .tooltip-text,
+    .tooltip-wrap:focus-within .tooltip-text {
+      opacity: 1;
+      visibility: visible;
+    }
+    .severity-high { background: #7f1d1d; color: #fecaca; border: 1px solid #991b1b; }
+    .severity-medium { background: #78350f; color: #fed7aa; border: 1px solid #92400e; }
+    .severity-low { background: #262626; color: #d4d4d4; border: 1px solid #404040; }
+    .lang-active {
+      background: var(--red);
+      border-color: var(--red);
+      color: #fff;
+    }
+    .bar-track { background: #262626; }
+    .bar-fill { background: var(--red); }
+    .evidence-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+      border-left: 2px solid #404040;
+      padding-left: 10px;
+    }
+    table th { text-transform: uppercase; letter-spacing: .08em; }
+    @media (prefers-reduced-motion: no-preference) {
+      .btn, .lang-active { transition: all 120ms ease; }
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <header class="border-b border-[#262626] bg-[#0d0d0d]">
+    <div class="mx-auto flex max-w-[1500px] items-center justify-between px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="h-7 w-1 bg-[#dc2626]" aria-hidden="true"></div>
+        <div>
+          <div class="text-lg font-bold tracking-[0.16em]">REDLOG<span class="text-[#dc2626]">.</span></div>
+          <div class="mono text-[10px] tracking-[0.16em] text-[#737373]">LOG &amp; AUTH ANOMALY CORRELATOR</div>
+        </div>
+      </div>
+      <div id="healthBadge" class="mono flex items-center gap-2 rounded border border-[#262626] px-2 py-1 text-[10px] text-[#737373]" role="status">
+        <span id="healthDot" class="h-2 w-2 rounded-full bg-[#525252]"></span>
+        <span id="healthText">CHECKING</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1500px] px-4 py-5 sm:px-6">
+    <section class="panel mb-5 p-4" aria-labelledby="inputHeading">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h1 id="inputHeading" class="mono text-xs font-semibold tracking-[0.14em] text-[#d4d4d4]">LOG INPUT</h1>
+        <div class="flex flex-wrap gap-2" aria-label="Sample logs">
+          <button class="btn mono px-3 py-1 text-xs" type="button" data-sample="MIXED">MIXED</button>
+          <button class="btn mono px-3 py-1 text-xs" type="button" data-sample="AUTH">AUTH</button>
+          <button class="btn mono px-3 py-1 text-xs" type="button" data-sample="NGINX">NGINX</button>
+          <button class="btn mono px-3 py-1 text-xs" type="button" data-sample="FIREWALL">FIREWALL</button>
+        </div>
+      </div>
+
+      <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+        <div>
+          <div class="tooltip-wrap mb-2">
+            <label for="logInput" class="mono text-xs font-medium text-[#a3a3a3]">Log Input</label>
+            <span class="tooltip-icon" tabindex="0" aria-label="Log Input help">?</span>
+            <span class="tooltip-text" role="tooltip">Paste auth, Nginx, or firewall logs.</span>
+          </div>
+          <textarea id="logInput" class="field h-44 w-full resize-y p-3 text-xs leading-5 text-[#e5e5e5] placeholder:text-[#525252]" spellcheck="false" placeholder="Paste log data here"></textarea>
+        </div>
+
+        <div class="grid content-start gap-3">
+          <div>
+            <div class="tooltip-wrap mb-2">
+              <label for="fileInput" class="mono text-xs font-medium text-[#a3a3a3]">Upload Log</label>
+              <span class="tooltip-icon" tabindex="0" aria-label="Upload Log help">?</span>
+              <span class="tooltip-text" role="tooltip">Upload a .log or .txt file up to 5 MB.</span>
+            </div>
+            <input id="fileInput" class="field w-full text-xs file:mr-3 file:border-0 file:bg-[#262626] file:px-3 file:py-2 file:text-xs file:text-[#d4d4d4]" type="file" accept=".log,.txt,text/plain">
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="tooltip-wrap mb-2">
+                <label for="burstThreshold" class="mono text-xs font-medium text-[#a3a3a3]">Burst Threshold</label>
+                <span class="tooltip-icon" tabindex="0" aria-label="Burst Threshold help">?</span>
+                <span class="tooltip-text" role="tooltip">Minimum matching events per burst.</span>
+              </div>
+              <input id="burstThreshold" class="field h-10 w-full px-3 text-sm" type="number" min="1" value="5">
+            </div>
+            <div>
+              <div class="tooltip-wrap mb-2">
+                <label for="windowSeconds" class="mono text-xs font-medium text-[#a3a3a3]">Window (s)</label>
+                <span class="tooltip-icon" tabindex="0" aria-label="Window seconds help">?</span>
+                <span class="tooltip-text" role="tooltip">Time window used for burst detection.</span>
+              </div>
+              <input id="windowSeconds" class="field h-10 w-full px-3 text-sm" type="number" min="1" value="60">
+            </div>
+          </div>
+
+          <button id="analyzeButton" class="btn-primary mono mt-1 w-full px-4 py-2 text-xs font-semibold tracking-[0.12em]" type="button">ANALYZE LOGS</button>
+          <div id="errorState" class="hidden border border-[#991b1b] bg-[#450a0a] px-3 py-2 text-xs text-[#fecaca]" role="alert"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Analysis summary">
+      <article class="panel p-3">
+        <div class="mono text-[10px] tracking-[0.12em] text-[#737373]">PARSED EVENTS</div>
+        <div id="kpiParsed" class="mono mt-2 text-2xl font-semibold">0</div>
+      </article>
+      <article class="panel p-3">
+        <div class="mono text-[10px] tracking-[0.12em] text-[#737373]">ANOMALIES</div>
+        <div id="kpiAnomalies" class="mono mt-2 text-2xl font-semibold">0</div>
+      </article>
+      <article class="panel p-3">
+        <div class="mono text-[10px] tracking-[0.12em] text-[#737373]">HIGH SEVERITY</div>
+        <div id="kpiHigh" class="mono mt-2 text-2xl font-semibold text-[#ef4444]">0</div>
+      </article>
+      <article class="panel p-3">
+        <div class="mono text-[10px] tracking-[0.12em] text-[#737373]">SKIPPED LINES</div>
+        <div id="kpiSkipped" class="mono mt-2 text-2xl font-semibold">0</div>
+      </article>
+    </section>
+
+    <section class="panel overflow-hidden" aria-labelledby="findingsHeading">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#262626] px-4 py-3">
+        <h2 id="findingsHeading" class="mono text-xs font-semibold tracking-[0.14em] text-[#d4d4d4]">FINDINGS</h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex border border-[#262626]" aria-label="Export language">
+            <button id="langEn" class="lang-active mono px-3 py-2 text-[11px]" type="button" data-lang="en">EN</button>
+            <button id="langId" class="mono px-3 py-2 text-[11px] text-[#a3a3a3]" type="button" data-lang="id">ID</button>
+          </div>
+          <button id="exportJson" class="btn mono px-3 py-2 text-[11px]" type="button">EXPORT JSON</button>
+          <button id="exportMd" class="btn mono px-3 py-2 text-[11px]" type="button">EXPORT MD</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[940px] text-left text-xs">
+          <thead class="border-b border-[#262626] bg-[#111111] text-[#737373]">
+            <tr>
+              <th class="px-4 py-3">Severity</th>
+              <th class="px-3 py-3">Rule</th>
+              <th class="px-3 py-3">Source IP</th>
+              <th class="px-3 py-3">Hits</th>
+              <th class="px-3 py-3">Sources</th>
+              <th class="px-3 py-3">Summary</th>
+              <th class="px-3 py-3">Evidence</th>
+            </tr>
+          </thead>
+          <tbody id="findingsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="mt-5 grid gap-5 lg:grid-cols-2" aria-label="Correlation details">
+      <article class="panel p-4">
+        <h2 class="mono mb-4 text-xs font-semibold tracking-[0.14em] text-[#d4d4d4]">TOP SOURCE IPS</h2>
+        <div id="topIps" class="grid gap-3"></div>
+      </article>
+      <article class="panel p-4">
+        <h2 class="mono mb-4 text-xs font-semibold tracking-[0.14em] text-[#d4d4d4]">EVENT TIMELINE</h2>
+        <div id="timeline" class="grid max-h-64 gap-1 overflow-y-auto"></div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      report: null,
+      lang: "en",
+      selectedFile: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function setText(element, text) {
+      element.textContent = text == null ? "" : String(text);
+    }
+
+    function showError(message) {
+      const error = $("errorState");
+      setText(error, message);
+      error.classList.remove("hidden");
+    }
+
+    function clearError() {
+      $("errorState").classList.add("hidden");
+      setText($("errorState"), "");
+    }
+
+    async function checkHealth() {
+      try {
+        const response = await fetch("/api/health");
+        if (!response.ok) throw new Error("Health check failed");
+        const data = await response.json();
+        $("healthDot").className = "h-2 w-2 rounded-full bg-emerald-500";
+        setText($("healthText"), data.status === "ok" ? "ONLINE" : "UNKNOWN");
+      } catch (_) {
+        $("healthDot").className = "h-2 w-2 rounded-full bg-[#dc2626]";
+        setText($("healthText"), "OFFLINE");
+      }
+    }
+
+    async function loadSamples() {
+      try {
+        const response = await fetch("/api/samples");
+        if (!response.ok) throw new Error("Sample loader failed");
+        return await response.json();
+      } catch (error) {
+        showError(error.message || "Sample loader failed");
+        return null;
+      }
+    }
+
+    async function loadSample(name, analyzeAfterLoad = false) {
+      clearError();
+      const samples = await loadSamples();
+      if (!samples) return;
+      const key = name.toLowerCase();
+      if (!Object.prototype.hasOwnProperty.call(samples, key)) {
+        showError("Sample unavailable");
+        return;
+      }
+      setText($("logInput"), samples[key]);
+      state.selectedFile = null;
+      $("fileInput").value = "";
+      if (analyzeAfterLoad) await analyzeLogs();
+    }
+
+    async function analyzeLogs() {
+      clearError();
+      const button = $("analyzeButton");
+      const burstThreshold = Number($("burstThreshold").value);
+      const windowSeconds = Number($("windowSeconds").value);
+
+      if (!Number.isInteger(burstThreshold) || burstThreshold < 1 ||
+          !Number.isInteger(windowSeconds) || windowSeconds < 1) {
+        showError("Threshold and window must be positive integers");
+        return;
+      }
+
+      button.disabled = true;
+      setText(button, "ANALYZING...");
+
+      try {
+        let response;
+        if (state.selectedFile) {
+          if (state.selectedFile.size > 5 * 1024 * 1024) {
+            showError("Upload exceeds the 5 MB limit");
+            return;
+          }
+          const form = new FormData();
+          form.append("file", state.selectedFile);
+          form.append("burst_threshold", String(burstThreshold));
+          form.append("window_seconds", String(windowSeconds));
+          response = await fetch("/api/analyze", { method: "POST", body: form });
+        } else {
+          const rawLog = $("logInput").value;
+          if (!rawLog.trim()) {
+            showError("No log input");
+            return;
+          }
+          if (new Blob([rawLog]).size > 5 * 1024 * 1024) {
+            showError("Log input exceeds the 5 MB limit");
+            return;
+          }
+          response = await fetch("/api/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              raw_log: rawLog,
+              burst_threshold: burstThreshold,
+              window_seconds: windowSeconds
+            })
+          });
+        }
+
+        let data;
+        try {
+          data = await response.json();
+        } catch (_) {
+          throw new Error("Invalid server response");
+        }
+        if (!response.ok) {
+          throw new Error(data.detail || "Analysis failed");
+        }
+        state.report = data;
+        renderReport(data);
+      } catch (error) {
+        showError(error.message || "Analysis failed");
+      } finally {
+        button.disabled = false;
+        setText(button, "ANALYZE LOGS");
+      }
+    }
+
+    function renderReport(report) {
+      setText($("kpiParsed"), report.parsed_events);
+      setText($("kpiAnomalies"), report.findings ? report.findings.length : 0);
+      setText($("kpiHigh"), report.severity_counts ? report.severity_counts.HIGH : 0);
+      setText($("kpiSkipped"), report.skipped_lines);
+      renderFindings(report.findings || []);
+      renderTopIps(report.top_ips || []);
+      renderTimeline(report.timeline || []);
+    }
+
+    function renderFindings(findings) {
+      const body = $("findingsBody");
+      body.replaceChildren();
+
+      if (findings.length === 0) {
+        const noRow = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 7;
+        cell.className = "px-4 py-8 text-center text-[#737373]";
+        setText(cell, "NO ANOMALIES");
+        noRow.appendChild(cell);
+        body.appendChild(noRow);
+        return;
+      }
+
+      for (const finding of findings) {
+        const row = document.createElement("tr");
+        row.className = "border-b border-[#262626] align-top";
+
+        const severityCell = document.createElement("td");
+        severityCell.className = "px-4 py-3";
+        const pill = document.createElement("span");
+        pill.className = `mono inline-flex rounded px-2 py-1 text-[10px] ${
+          finding.severity === "HIGH" ? "severity-high" :
+          finding.severity === "MEDIUM" ? "severity-medium" : "severity-low"
+        }`;
+        setText(pill, finding.severity);
+        severityCell.appendChild(pill);
+
+        const ruleCell = document.createElement("td");
+        ruleCell.className = "mono px-3 py-3 text-[#d4d4d4]";
+        setText(ruleCell, finding.rule_id);
+
+        const ipCell = document.createElement("td");
+        ipCell.className = "mono px-3 py-3 text-[#e5e5e5]";
+        setText(ipCell, finding.src_ip);
+
+        const hitsCell = document.createElement("td");
+        hitsCell.className = "mono px-3 py-3";
+        setText(hitsCell, finding.count);
+
+        const sourcesCell = document.createElement("td");
+        sourcesCell.className = "mono px-3 py-3 text-[#a3a3a3]";
+        setText(sourcesCell, (finding.sources || []).join(", "));
+
+        const summaryCell = document.createElement("td");
+        summaryCell.className = "px-3 py-3 text-[#d4d4d4]";
+        setText(summaryCell, state.lang === "id" ? finding.summary_id : finding.summary_en);
+
+        const evidenceCell = document.createElement("td");
+        evidenceCell.className = "px-3 py-3";
+        const evidenceButton = document.createElement("button");
+        evidenceButton.type = "button";
+        evidenceButton.className = "mono text-[#a3a3a3] underline decoration-[#404040] underline-offset-4";
+        setText(evidenceButton, "VIEW");
+        evidenceButton.setAttribute("aria-expanded", "false");
+        evidenceCell.appendChild(evidenceButton);
+
+        row.append(severityCell, ruleCell, ipCell, hitsCell, sourcesCell, summaryCell, evidenceCell);
+        body.appendChild(row);
+
+        const evidenceRow = document.createElement("tr");
+        evidenceRow.className = "hidden border-b border-[#262626] bg-[#101010]";
+        const evidenceDetail = document.createElement("td");
+        evidenceDetail.colSpan = 7;
+        evidenceDetail.className = "px-4 py-3";
+        const evidenceList = document.createElement("div");
+        evidenceList.className = "grid gap-2";
+
+        for (const line of finding.evidence || []) {
+          const code = document.createElement("code");
+          code.className = "evidence-line text-[11px] text-[#a3a3a3]";
+          setText(code, line);
+          evidenceList.appendChild(code);
+        }
+
+        evidenceDetail.appendChild(evidenceList);
+        evidenceRow.appendChild(evidenceDetail);
+        body.appendChild(evidenceRow);
+
+        evidenceButton.addEventListener("click", () => {
+          const expanded = evidenceButton.getAttribute("aria-expanded") === "true";
+          evidenceButton.setAttribute("aria-expanded", String(!expanded));
+          evidenceRow.classList.toggle("hidden", expanded);
+          setText(evidenceButton, expanded ? "VIEW" : "HIDE");
+        });
+      }
+    }
+
+    function renderTopIps(items) {
+      const container = $("topIps");
+      container.replaceChildren();
+      if (items.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "text-xs text-[#737373]";
+        setText(empty, "NO DATA");
+        container.appendChild(empty);
+        return;
+      }
+
+      const maxCount = Math.max(...items.map((item) => item.count), 1);
+      for (const item of items) {
+        const block = document.createElement("div");
+        const row = document.createElement("div");
+        row.className = "mb-1 flex items-center justify-between";
+        const ip = document.createElement("span");
+        ip.className = "mono text-xs";
+        setText(ip, item.src_ip);
+        const count = document.createElement("span");
+        count.className = "mono text-xs text-[#a3a3a3]";
+        setText(count, item.count);
+        row.append(ip, count);
+
+        const track = document.createElement("div");
+        track.className = "bar-track h-1";
+        const fill = document.createElement("div");
+        fill.className = "bar-fill h-1";
+        fill.style.width = `${Math.max(6, (item.count / maxCount) * 100)}%`;
+        track.appendChild(fill);
+        block.append(row, track);
+        container.appendChild(block);
+      }
+    }
+
+    function renderTimeline(points) {
+      const container = $("timeline");
+      container.replaceChildren();
+      if (points.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "text-xs text-[#737373]";
+        setText(empty, "NO DATA");
+        container.appendChild(empty);
+        return;
+      }
+
+      for (const point of points) {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between border-b border-[#1f1f1f] py-2";
+        const timestamp = document.createElement("time");
+        timestamp.className = "mono text-xs text-[#a3a3a3]";
+        timestamp.dateTime = point.timestamp;
+        setText(timestamp, point.timestamp);
+        const count = document.createElement("span");
+        count.className = "mono text-xs";
+        setText(count, point.count);
+        row.append(timestamp, count);
+        container.appendChild(row);
+      }
+    }
+
+    function setLanguage(lang) {
+      state.lang = lang;
+      for (const button of document.querySelectorAll("[data-lang]")) {
+        const active = button.dataset.lang === lang;
+        button.classList.toggle("lang-active", active);
+        button.classList.toggle("text-[#a3a3a3]", !active);
+      }
+      if (state.report) renderFindings(state.report.findings || []);
+    }
+
+    async function downloadReport(format) {
+      clearError();
+      if (!state.report) {
+        showError("Analyze a log before export");
+        return;
+      }
+      try {
+        const extension = format === "json" ? "json" : "md";
+        const media = format === "json" ? "application/json" : "text/markdown";
+        const response = await fetch(`/api/export/${format}?lang=${encodeURIComponent(state.lang)}`);
+        if (!response.ok) {
+          let message = "Export failed";
+          try {
+            const data = await response.json();
+            if (data.detail) message = data.detail;
+          } catch (_) {}
+          throw new Error(message);
+        }
+        const blob = await response.blob();
+        const downloadUrl = URL.createObjectURL(new Blob([blob], { type: media }));
+        const anchor = document.createElement("a");
+        anchor.href = downloadUrl;
+        anchor.download = `redlog-report.${extension}`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(downloadUrl);
+      } catch (error) {
+        showError(error.message || "Export failed");
+      }
+    }
+
+    document.querySelectorAll("[data-sample]").forEach((button) => {
+      button.addEventListener("click", () => loadSample(button.dataset.sample, false));
+    });
+    document.querySelectorAll("[data-lang]").forEach((button) => {
+      button.addEventListener("click", () => setLanguage(button.dataset.lang));
+    });
+    $("analyzeButton").addEventListener("click", analyzeLogs);
+    $("exportJson").addEventListener("click", () => downloadReport("json"));
+    $("exportMd").addEventListener("click", () => downloadReport("md"));
+
+    $("fileInput").addEventListener("change", (event) => {
+      clearError();
+      const file = event.target.files && event.target.files[0];
+      if (!file) {
+        state.selectedFile = null;
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        showError("Upload exceeds the 5 MB limit");
+        state.selectedFile = null;
+        event.target.value = "";
+        return;
+      }
+      state.selectedFile = file;
+      const reader = new FileReader();
+      reader.onerror = () => showError("File read failed");
+      reader.onload = () => setText($("logInput"), String(reader.result || ""));
+      reader.readAsText(file);
+    });
+
+    checkHealth();
+    loadSample("MIXED", true);
+  </script>
+</body>
+</html>
